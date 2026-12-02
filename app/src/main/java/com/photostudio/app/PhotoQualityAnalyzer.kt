@@ -1,6 +1,7 @@
 package com.photostudio.app
 
 import android.graphics.Bitmap
+import kotlin.math.ceil
 import kotlin.math.max
 
 data class PhotoQualityReport(val width: Int, val height: Int, val brightness: Double, val clippedPercent: Double, val sharpness: Double, val warnings: List<String>) {
@@ -8,21 +9,34 @@ data class PhotoQualityReport(val width: Int, val height: Int, val brightness: D
 }
 
 object PhotoQualityAnalyzer {
+    private const val MAX_SAMPLE_DIMENSION = 180
+
+    // Shared pure helpers keep sampling bounds testable without Android Bitmap runtime.
+    internal fun samplingStep(bitmapWidth: Int, bitmapHeight: Int): Int {
+        require(bitmapWidth > 0 && bitmapHeight > 0)
+        return ceil(max(bitmapWidth, bitmapHeight).toDouble() / MAX_SAMPLE_DIMENSION).toInt().coerceAtLeast(1)
+    }
+
+    internal fun sampleCoordinates(length: Int, step: Int): IntArray {
+        require(length > 0 && step > 0)
+        return (0 until length step step).toList().toIntArray()
+    }
+
     fun analyze(bitmap: Bitmap, sourceWidth: Int = bitmap.width, sourceHeight: Int = bitmap.height): PhotoQualityReport {
         // BitmapFactory may decode a downsampled bitmap. Pixel coordinates must
         // always come from the decoded bitmap, while source dimensions are kept
         // only for the resolution report.
-        val sampleStep = max(1, max(bitmap.width, bitmap.height) / 180)
-        val gray = ArrayList<Int>()
+        val sampleStep = samplingStep(bitmap.width, bitmap.height)
+        val xs = sampleCoordinates(bitmap.width, sampleStep)
+        val ys = sampleCoordinates(bitmap.height, sampleStep)
+        val gray = ArrayList<Int>(xs.size * ys.size)
         var columns = 0
-        for (y in 0 until bitmap.height step sampleStep) {
-            var row = 0
-            for (x in 0 until bitmap.width step sampleStep) {
+        for (y in ys) {
+            for (x in xs) {
                 val c = bitmap.getPixel(x, y)
                 gray.add((0.299 * ((c shr 16) and 255) + 0.587 * ((c shr 8) and 255) + 0.114 * (c and 255)).toInt())
-                row++
             }
-            if (columns == 0) columns = row
+            if (columns == 0) columns = xs.size
         }
         return analyzeSamples(sourceWidth, sourceHeight, columns, gray)
     }
