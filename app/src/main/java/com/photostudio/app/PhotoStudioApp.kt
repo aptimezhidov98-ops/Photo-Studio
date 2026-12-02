@@ -212,8 +212,11 @@ fun PhotoStudioApp() {
                                 AsyncImage(model = File(saved.photoPath), contentDescription = shot.title, modifier = Modifier.fillMaxWidth().height(170.dp))
                                 Text(saved.qualitySummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
                             }
-                            Button(onClick = { cameraReference = shot.id }, modifier = Modifier.fillMaxWidth()) {
-                                Text(if (saved.photoPath.isNullOrBlank()) "Сделать фото" else "Переснять / заменить")
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { cameraReference = shot.id }, modifier = Modifier.weight(1f)) {
+                                    Text(if (saved.photoPath.isNullOrBlank()) "Камера" else "Переснять")
+                                }
+                                OutlinedButton(onClick = { pendingGalleryReference = shot.id; galleryLauncher.launch("image/*") }, modifier = Modifier.weight(1f)) { Text("Галерея") }
                             }
                         }
                     }
