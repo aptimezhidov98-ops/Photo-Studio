@@ -9,21 +9,22 @@ data class PhotoQualityReport(val width: Int, val height: Int, val brightness: D
 
 object PhotoQualityAnalyzer {
     fun analyze(bitmap: Bitmap, sourceWidth: Int = bitmap.width, sourceHeight: Int = bitmap.height): PhotoQualityReport {
-        val width = sourceWidth
-        val height = sourceHeight
-        val step = max(1, max(width, height) / 180)
+        // BitmapFactory may decode a downsampled bitmap. Pixel coordinates must
+        // always come from the decoded bitmap, while source dimensions are kept
+        // only for the resolution report.
+        val sampleStep = max(1, max(bitmap.width, bitmap.height) / 180)
         val gray = ArrayList<Int>()
         var columns = 0
-        for (y in 0 until height step step) {
+        for (y in 0 until bitmap.height step sampleStep) {
             var row = 0
-            for (x in 0 until width step step) {
+            for (x in 0 until bitmap.width step sampleStep) {
                 val c = bitmap.getPixel(x, y)
                 gray.add((0.299 * ((c shr 16) and 255) + 0.587 * ((c shr 8) and 255) + 0.114 * (c and 255)).toInt())
                 row++
             }
             if (columns == 0) columns = row
         }
-        return analyzeSamples(width, height, columns, gray)
+        return analyzeSamples(sourceWidth, sourceHeight, columns, gray)
     }
 
     internal fun analyzeSamples(width: Int, height: Int, columns: Int, gray: List<Int>): PhotoQualityReport {
