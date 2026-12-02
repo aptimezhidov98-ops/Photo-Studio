@@ -20,7 +20,7 @@ class SessionRepository(context: Context) {
         (0 until array.length()).mapNotNull { decode(array.optJSONObject(it)) }.sortedByDescending { it.updatedAt }
     }.getOrDefault(emptyList())
     fun get(id: String): PhotoSession? = all().firstOrNull { it.id == id }
-    fun create(name: String = "Фотосессия \${all().size + 1}"): PhotoSession {
+    fun create(name: String = "Фотосессия ${all().size + 1}"): PhotoSession {
         val now = System.currentTimeMillis()
         val session = PhotoSession(UUID.randomUUID().toString(), name, now, now, ReferencePlan.standard.map { SessionShot(it.id) })
         save(session); return session
