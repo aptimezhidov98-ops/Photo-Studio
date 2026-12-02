@@ -3,18 +3,23 @@
 Offline-first Android app for preparing high-quality photo references and building detailed prompts for external image-generation tools.
 
 ## Product principles
-- No embedded AI model, paid API, account, backend, or cloud upload.
-- Photos and session data stay on-device.
-- A local prompt builder interprets speech-to-text or typed requests using dictionaries, rules, and clarification prompts.
-- The external image model chooses the final poses and compositions; this app only gathers references and writes the brief.
-- The user always decides whether to accept or retake a technically imperfect photo.
+- No embedded AI model, paid API, account, backend, analytics, or cloud upload.
+- Photos and session data stay on-device in app-private storage.
+- Local prompt builder uses dictionaries and deterministic rules; speech input uses the Android system recognizer when available.
+- External image model chooses final poses and compositions.
+- Quality warnings are advisory. The user can keep any photo.
 
-## First implementation
-Native Android / Kotlin / Jetpack Compose. CameraX, Room, DataStore, local file export, and Android speech recognition fallback.
-
-See [implementation plan](docs/IMPLEMENTATION_PLAN.md) and [architecture](docs/ARCHITECTURE.md).
+## Current functionality
+- Create, switch between, resume, and delete photo sessions.
+- Describe the desired photo session and build/copy a prompt.
+- Select reference shots and capture them in the app using CameraX.
+- Preview captured photos and retake/replace them.
+- Persist session progress and photo paths locally.
+- Run local technical checks for image resolution, brightness, clipping, and approximate sharpness.
+- Export selected references with the prompt, manifest, and guide into a ZIP using Android's document picker.
 
 ## Build
-Open this repository in Android Studio (Giraffe or newer) with JDK 17 and Android SDK 35. Sync Gradle and run the `app` configuration.
+Android / Kotlin / Jetpack Compose, JDK 17, Android SDK 35. GitHub Actions runs unit tests and assembles a debug APK.
 
-The initial MVP focuses on session planning, local prompt construction, reference checklist, session persistence, and export. Camera capture and on-device image-quality checks are being built in staged increments.
+## Privacy and limitations
+The app does not upload photos or call an AI API. The system speech recognizer may depend on the Android speech provider and its offline language-pack availability. Quality metrics are heuristic and cannot assess aesthetic suitability or reliably detect every face/framing issue.
