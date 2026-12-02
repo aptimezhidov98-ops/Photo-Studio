@@ -34,6 +34,7 @@ fun PhotoStudioApp() {
     var activeId by remember { mutableStateOf(sessions.firstOrNull()?.id) }
     var cameraReference by remember { mutableStateOf<String?>(null) }
     var pendingGalleryReference by remember { mutableStateOf<String?>(null) }
+    var reuseReference by remember { mutableStateOf<String?>(null) }
     var request by remember { mutableStateOf("") }
     var brief by remember { mutableStateOf(PromptBrief()) }
     var showPrompt by remember { mutableStateOf(false) }
@@ -137,6 +138,39 @@ fun PhotoStudioApp() {
         return
     }
 
+    if (reuseReference != null && active != null) {
+        val referenceId = reuseReference!!
+        val reusable = sessions.filter { it.id != active.id }.flatMap { source ->
+            source.shots.filter { !it.photoPath.isNullOrBlank() && File(it.photoPath).isFile }.map { source to it }
+        }
+        AlertDialog(
+            onDismissRequest = { reuseReference = null },
+            title = { Text("Повторно использовать фотографию") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (reusable.isEmpty()) Text("В других фотосессиях пока нет сохранённых фотографий.")
+                    reusable.forEach { (source, shot) ->
+                        TextButton(onClick = {
+                            runCatching {
+                                val destination = repository.photoFile(active.id, referenceId)
+                                File(shot.photoPath!!).copyTo(destination, overwrite = true)
+                                saveShot(active, SessionShot(referenceId, destination.absolutePath, true, shot.qualitySummary, shot.capturedAt))
+                                notice = "Фотография скопирована из «${source.name}»"
+                            }.onFailure { notice = "Не удалось повторно использовать фото: ${it.localizedMessage}" }
+                            reuseReference = null
+                        }) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text("${source.name} — ${ReferencePlan.standard.firstOrNull { it.id == shot.referenceId }?.title ?: shot.referenceId}")
+                                Text(shot.qualitySummary, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { reuseReference = null }) { Text("Закрыть") } }
+        )
+    }
+
     Scaffold(topBar = {
         TopAppBar(title = {
             Column {
@@ -237,6 +271,7 @@ fun PhotoStudioApp() {
                                 }
                                 OutlinedButton(onClick = { pendingGalleryReference = shot.id; galleryLauncher.launch("image/*") }, modifier = Modifier.weight(1f)) { Text("Галерея") }
                             }
+                            TextButton(onClick = { reuseReference = shot.id }) { Text("Взять из другой фотосессии") }
                         }
                     }
                 }
