@@ -1,6 +1,8 @@
 package com.photostudio.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -18,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import java.io.File
 import java.util.Locale
@@ -34,7 +37,8 @@ fun PhotoStudioApp() {
     var request by remember { mutableStateOf("") }
     var brief by remember { mutableStateOf(PromptBrief()) }
     var showPrompt by remember { mutableStateOf(false) }
-    var voiceGuide by remember { mutableStateOf(false) }
+    val settings = remember { context.getSharedPreferences("photo_studio_settings", 0) }
+    var voiceGuide by remember { mutableStateOf(settings.getBoolean("voice_guide", false)) }
     var exportSession by remember { mutableStateOf<PhotoSession?>(null) }
     var notice by remember { mutableStateOf("") }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -55,7 +59,7 @@ fun PhotoStudioApp() {
         refresh(session.id)
     }
 
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    val speechIntent = remember { Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {\n        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)\n        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")\n        putExtra(RecognizerIntent.EXTRA_PROMPT, "Опишите желаемую фотосессию")\n    } }\n    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) {
             val updated = listOf(request, spoken).filter { it.isNotBlank() }.joinToString(" ")
@@ -63,7 +67,7 @@ fun PhotoStudioApp() {
             active?.let { repository.save(it.copy(briefText = updated)); refresh(it.id) }
         }
     }
-    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->\n        if (granted) runCatching { speechLauncher.launch(speechIntent) }.onFailure { notice = "Голосовой ввод недоступен на этом устройстве" }\n        else notice = "Для голосового ввода требуется разрешение на микрофон"\n    }\n    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val referenceId = pendingGalleryReference
         val target = active
         if (uri != null && referenceId != null && target != null) {
@@ -173,17 +177,14 @@ fun PhotoStudioApp() {
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             OutlinedButton(onClick = {
-                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Опишите желаемую фотосессию")
-                                }
-                                runCatching { speechLauncher.launch(intent) }.onFailure { notice = "Голосовой ввод недоступен на этом устройстве" }
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                    runCatching { speechLauncher.launch(speechIntent) }.onFailure { notice = "Голосовой ввод недоступен на этом устройстве" }
+                                } else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }, modifier = Modifier.weight(1f)) { Text("🎙 Голос") }
                             Button(onClick = { brief = LocalPromptParser.analyze(request); showPrompt = true }, enabled = request.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Собрать промпт") }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Switch(checked = voiceGuide, onCheckedChange = { voiceGuide = it })
+                            Switch(checked = voiceGuide, onCheckedChange = { voiceGuide = it; settings.edit().putBoolean("voice_guide", it).apply() })
                             Spacer(Modifier.width(8.dp))
                             Text("Голосовой инструктор")
                         }
