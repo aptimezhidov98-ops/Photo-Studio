@@ -70,6 +70,7 @@ fun PhotoStudioApp() {
         if (!spoken.isNullOrBlank()) {
             val updated = listOf(request, spoken).filter { it.isNotBlank() }.joinToString(" ")
             request = updated
+            showPrompt = false
             active?.let { repository.save(it.copy(briefText = updated)); refresh(it.id) }
         }
     }
@@ -214,6 +215,7 @@ fun PhotoStudioApp() {
                         OutlinedTextField(
                             value = request, onValueChange = { value ->
                                 request = value
+                                showPrompt = false
                                 active?.let { repository.save(it.copy(briefText = value)); refresh(it.id) }
                             }, modifier = Modifier.fillMaxWidth(),
                             minLines = 3, placeholder = { Text("Например: деловые фотографии врача в костюме и белом халате, часть серьёзные, часть с улыбкой…") }
