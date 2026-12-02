@@ -39,6 +39,12 @@ fun PhotoStudioApp() {
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val active = sessions.firstOrNull { it.id == activeId }
 
+    LaunchedEffect(activeId) {
+        request = active?.briefText.orEmpty()
+        brief = LocalPromptParser.analyze(request)
+        showPrompt = false
+    }
+
     fun refresh(id: String? = activeId) {
         sessions = repository.all()
         activeId = id?.takeIf { key -> sessions.any { it.id == key } } ?: sessions.firstOrNull()?.id
@@ -55,7 +61,7 @@ fun PhotoStudioApp() {
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val target = exportSession
         if (uri != null && target != null) {
-            runCatching { SessionExporter.export(context, uri, target, brief.toPrompt()) }
+            runCatching { SessionExporter.export(context, uri, target, LocalPromptParser.analyze(target.briefText).toPrompt()) }
                 .onSuccess { notice = "Архив сохранён. Фотографий: $it" }
                 .onFailure { notice = "Не удалось создать архив: ${it.localizedMessage}" }
         }
@@ -132,7 +138,7 @@ fun PhotoStudioApp() {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Опишите желаемую фотосессию", style = MaterialTheme.typography.titleLarge)
                         OutlinedTextField(
-                            value = request, onValueChange = { request = it }, modifier = Modifier.fillMaxWidth(),
+                            value = request, onValueChange = { value ->\n                                request = value\n                                active?.let { repository.save(it.copy(briefText = value)); refresh(it.id) }\n                            }, modifier = Modifier.fillMaxWidth(),
                             minLines = 3, placeholder = { Text("Например: деловые фотографии врача в костюме и белом халате, часть серьёзные, часть с улыбкой…") }
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
