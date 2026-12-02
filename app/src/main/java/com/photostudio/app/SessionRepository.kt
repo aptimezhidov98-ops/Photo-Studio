@@ -7,7 +7,7 @@ import java.io.File
 import java.util.UUID
 
 data class SessionShot(val referenceId: String, val photoPath: String? = null, val accepted: Boolean = false, val qualitySummary: String = "", val capturedAt: Long = 0L)
-data class PhotoSession(val id: String, val name: String, val createdAt: Long, val updatedAt: Long, val shots: List<SessionShot>) {
+data class PhotoSession(val id: String, val name: String, val createdAt: Long, val updatedAt: Long, val shots: List<SessionShot>, val briefText: String = "") {
     val completedCount: Int get() = shots.count { !it.photoPath.isNullOrBlank() }
 }
 
@@ -44,7 +44,7 @@ class SessionRepository(context: Context) {
     fun photoFile(sessionId: String, referenceId: String): File =
         File(File(root, sessionId).apply { mkdirs() }, "$referenceId.jpg")
     private fun encode(session: PhotoSession) = JSONObject().apply {
-        put("id", session.id); put("name", session.name); put("createdAt", session.createdAt); put("updatedAt", session.updatedAt)
+        put("id", session.id); put("name", session.name); put("createdAt", session.createdAt); put("updatedAt", session.updatedAt); put("briefText", session.briefText)
         put("shots", JSONArray().apply { session.shots.forEach { shot -> put(JSONObject().apply {
             put("referenceId", shot.referenceId); put("photoPath", shot.photoPath); put("accepted", shot.accepted)
             put("qualitySummary", shot.qualitySummary); put("capturedAt", shot.capturedAt)
