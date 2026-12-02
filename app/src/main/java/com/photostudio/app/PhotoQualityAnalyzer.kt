@@ -9,26 +9,38 @@ data class PhotoQualityReport(val width: Int, val height: Int, val brightness: D
 
 object PhotoQualityAnalyzer {
     fun analyze(bitmap: Bitmap): PhotoQualityReport {
-        val width = bitmap.width; val height = bitmap.height
+        val width = bitmap.width
+        val height = bitmap.height
         val step = max(1, max(width, height) / 180)
-        val gray = ArrayList<Int>(); var sum = 0.0; var clipped = 0; var columns = 0
+        val gray = ArrayList<Int>()
+        var columns = 0
         for (y in 0 until height step step) {
             var row = 0
             for (x in 0 until width step step) {
                 val c = bitmap.getPixel(x, y)
-                val v = (0.299 * ((c shr 16) and 255) + 0.587 * ((c shr 8) and 255) + 0.114 * (c and 255)).toInt()
-                gray.add(v); sum += v; if (v < 8 || v > 247) clipped++; row++
+                gray.add((0.299 * ((c shr 16) and 255) + 0.587 * ((c shr 8) and 255) + 0.114 * (c and 255)).toInt())
+                row++
             }
             if (columns == 0) columns = row
         }
-        val count = gray.size; val brightness = if (count == 0) 0.0 else sum / count
+        return analyzeSamples(width, height, columns, gray)
+    }
+
+    internal fun analyzeSamples(width: Int, height: Int, columns: Int, gray: List<Int>): PhotoQualityReport {
+        val count = gray.size
+        val brightness = if (count == 0) 0.0 else gray.average()
+        val clipped = gray.count { it < 8 || it > 247 }
         val clippedPercent = if (count == 0) 0.0 else clipped * 100.0 / count
         val rows = if (columns == 0) 0 else count / columns
-        var lapSum = 0.0; var lapSquared = 0.0; var lapCount = 0
+        var lapSum = 0.0
+        var lapSquared = 0.0
+        var lapCount = 0
         if (columns > 2 && rows > 2) for (y in 1 until rows - 1) for (x in 1 until columns - 1) {
             val i = y * columns + x
             val v = 4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - columns] - gray[i + columns]
-            lapSum += v; lapSquared += v * v; lapCount++
+            lapSum += v
+            lapSquared += v * v
+            lapCount++
         }
         val mean = if (lapCount == 0) 0.0 else lapSum / lapCount
         val sharpness = if (lapCount == 0) 0.0 else max(0.0, lapSquared / lapCount - mean * mean)
