@@ -211,6 +211,11 @@ fun PhotoStudioApp() {
                             if (!saved.photoPath.isNullOrBlank() && File(saved.photoPath).exists()) {
                                 AsyncImage(model = File(saved.photoPath), contentDescription = shot.title, modifier = Modifier.fillMaxWidth().height(170.dp))
                                 Text(saved.qualitySummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                                TextButton(onClick = {
+                                    File(saved.photoPath).delete()
+                                    saveShot(active, saved.copy(photoPath = null, accepted = false, qualitySummary = "", capturedAt = 0L))
+                                    notice = "Фотография удалена из этого задания"
+                                }) { Text("Удалить фотографию") }
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { cameraReference = shot.id }, modifier = Modifier.weight(1f)) {
