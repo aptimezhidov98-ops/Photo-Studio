@@ -1,5 +1,11 @@
 package com.photostudio.app
 
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -8,123 +14,188 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import java.io.File
+import java.util.Locale
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun PhotoStudioApp() {
+    val context = LocalContext.current
+    val repository = remember { SessionRepository(context) }
+    var sessions by remember { mutableStateOf(repository.all()) }
+    var activeId by remember { mutableStateOf(sessions.firstOrNull()?.id) }
+    var cameraReference by remember { mutableStateOf<String?>(null) }
     var request by remember { mutableStateOf("") }
     var brief by remember { mutableStateOf(PromptBrief()) }
     var showPrompt by remember { mutableStateOf(false) }
-    var accepted by remember { mutableStateOf(setOf<String>()) }
-    val clipboard = LocalClipboardManager.current
+    var voiceGuide by remember { mutableStateOf(false) }
+    var exportSession by remember { mutableStateOf<PhotoSession?>(null) }
+    var notice by remember { mutableStateOf("") }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val active = sessions.firstOrNull { it.id == activeId }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Column {
-                    Text("PHOTO STUDIO", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Подготовка референсов и промптов", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } }
-            )
+    fun refresh(id: String? = activeId) {
+        sessions = repository.all()
+        activeId = id?.takeIf { key -> sessions.any { it.id == key } } ?: sessions.firstOrNull()?.id
+    }
+    fun saveShot(session: PhotoSession, shot: SessionShot) {
+        repository.updateShot(session, shot)
+        refresh(session.id)
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!spoken.isNullOrBlank()) request = listOf(request, spoken).filter { it.isNotBlank() }.joinToString(" ")
+    }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val target = exportSession
+        if (uri != null && target != null) {
+            runCatching { SessionExporter.export(context, uri, target, brief.toPrompt()) }
+                .onSuccess { notice = "Архив сохранён. Фотографий: $it" }
+                .onFailure { notice = "Не удалось создать архив: \${it.localizedMessage}" }
         }
-    ) { padding ->
+        exportSession = null
+    }
+
+    DisposableEffect(voiceGuide) {
+        var tts: TextToSpeech? = null
+        if (voiceGuide) tts = TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                tts?.language = Locale("ru", "RU")
+                tts?.speak("Выберите задание, сделайте фотографию и оцените результат. Предупреждения о качестве не запрещают сохранить снимок.", TextToSpeech.QUEUE_FLUSH, null, "photo-studio-guide")
+            }
+        }
+        onDispose { tts?.stop(); tts?.shutdown() }
+    }
+
+    if (cameraReference != null && active != null) {
+        val shot = ReferencePlan.standard.firstOrNull { it.id == cameraReference }
+        CameraCaptureScreen(
+            outputFile = repository.photoFile(active.id, cameraReference!!),
+            title = shot?.title ?: "Съёмка референса",
+            onCancel = { cameraReference = null },
+            onCaptured = { file ->
+                val bitmap = BitmapFactory.Options().run { inSampleSize = 4; BitmapFactory.decodeFile(file.absolutePath, this) }
+                val report = bitmap?.let(PhotoQualityAnalyzer::analyze)
+                saveShot(active, SessionShot(cameraReference!!, file.absolutePath, true, report?.summary ?: "Не удалось проверить изображение", System.currentTimeMillis()))
+                bitmap?.recycle()
+                notice = report?.summary ?: "Фото сохранено; проверка качества недоступна"
+                cameraReference = null
+            }
+        )
+        return
+    }
+
+    Scaffold(topBar = {
+        TopAppBar(title = {
+            Column {
+                Text("PHOTO STUDIO", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Локальная подготовка фотосессии", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        })
+    }) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                Card(shape = RoundedCornerShape(24.dp)) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Какую фотосессию вы хотите?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                        Text("Опишите своими словами. Можно написать запрос или использовать голосовой ввод клавиатуры Android.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedTextField(
-                            value = request, onValueChange = { request = it },
-                            modifier = Modifier.fillMaxWidth(), minLines = 4,
-                            placeholder = { Text("Например: хочу деловые фотографии для работы в костюме, часть серьёзные, часть с улыбкой, несколько уверенных и необычных кадров…") }
-                        )
-                        Button(
-                            onClick = { brief = LocalPromptParser.analyze(request); showPrompt = false },
-                            enabled = request.isNotBlank(), modifier = Modifier.fillMaxWidth()
-                        ) { Text("Подготовить запрос") }
-                    }
-                }
-            }
-            item {
-                Card(shape = RoundedCornerShape(24.dp)) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Что будет делать приложение", style = MaterialTheme.typography.titleLarge)
-                        Text("Соберёт референсы вашей внешности, проверит их техническое качество и подготовит подробное задание. Позы и композиции итоговых фотографий подберёт внешняя нейросеть.")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AssistChip(onClick = {}, label = { Text("Без встроенного ИИ") })
-                            AssistChip(onClick = {}, label = { Text("Локальная обработка") })
+                Card(shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text("Мои фотосессии", style = MaterialTheme.typography.titleLarge)
+                            Button(onClick = { val created = repository.create(); refresh(created.id) }) { Text("Новая") }
                         }
-                    }
-                }
-            }
-            if (request.isNotBlank()) {
-                item {
-                    Card(shape = RoundedCornerShape(24.dp)) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Как приложение поняло запрос", style = MaterialTheme.typography.titleLarge)
-                            SummaryLine("Назначение", brief.purpose)
-                            SummaryLine("Стиль", brief.style)
-                            SummaryLine("Одежда", brief.wardrobe)
-                            SummaryLine("Настроение", brief.mood)
-                            SummaryLine("Разнообразие", brief.variety)
-                            if (LocalPromptParser.clarificationNeeded(request)) {
-                                Text("Запрос может быть неоднозначным. Уточните назначение, одежду или желаемый характер фотографий.", color = MaterialTheme.colorScheme.tertiary)
+                        sessions.forEach { session ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                TextButton(onClick = { activeId = session.id }, modifier = Modifier.weight(1f)) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(if (session.id == activeId) "● \${session.name}" else session.name, fontWeight = FontWeight.SemiBold)
+                                        Text("Снимков: \${session.completedCount} / \${session.shots.size}", style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                TextButton(onClick = { repository.delete(session.id); refresh(if (activeId == session.id) null else activeId) }) { Text("Удалить") }
                             }
-                            OutlinedButton(onClick = { showPrompt = true }, modifier = Modifier.fillMaxWidth()) { Text("Сформировать промпт") }
                         }
+                        if (sessions.isEmpty()) Text("Создайте первую фотосессию.")
                     }
                 }
             }
-            if (showPrompt) {
-                item {
-                    Card(shape = RoundedCornerShape(24.dp)) {
-                        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("Промпт для внешней нейросети", style = MaterialTheme.typography.titleLarge)
-                            Text(brief.toPrompt(), style = MaterialTheme.typography.bodyMedium)
-                            Button(onClick = { clipboard.setText(AnnotatedString(brief.toPrompt())) }, modifier = Modifier.fillMaxWidth()) { Text("Скопировать промпт") }
-                        }
-                    }
-                }
-            }
-            item {
-                Text("Референсы внешности", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                Text("Базовый набор. Снимки можно принять даже при предупреждениях о качестве.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            items(ReferencePlan.standard) { shot ->
-                Card(shape = RoundedCornerShape(18.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(shot.title, fontWeight = FontWeight.Medium)
-                            Text(shot.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (!shot.required) Text("Дополнительный кадр", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
-                        }
-                        Checkbox(checked = shot.id in accepted, onCheckedChange = { checked ->
-                            accepted = if (checked) accepted + shot.id else accepted - shot.id
-                        })
-                    }
-                }
-            }
-            item {
-                Text("Подготовлено: ${accepted.size} из ${ReferencePlan.standard.size}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Следующий этап разработки: съёмка через камеру, локальная проверка качества и сохранение нескольких фотосессий.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
 
-@Composable
-private fun SummaryLine(label: String, value: String) {
-    if (value.isNotBlank()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("$label:", fontWeight = FontWeight.SemiBold)
-        Text(value)
+            item {
+                Card(shape = RoundedCornerShape(22.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Опишите желаемую фотосессию", style = MaterialTheme.typography.titleLarge)
+                        OutlinedTextField(
+                            value = request, onValueChange = { request = it }, modifier = Modifier.fillMaxWidth(),
+                            minLines = 3, placeholder = { Text("Например: деловые фотографии врача в костюме и белом халате, часть серьёзные, часть с улыбкой…") }
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick = {
+                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Опишите желаемую фотосессию")
+                                }
+                                runCatching { speechLauncher.launch(intent) }.onFailure { notice = "Голосовой ввод недоступен на этом устройстве" }
+                            }, modifier = Modifier.weight(1f)) { Text("🎙 Голос") }
+                            Button(onClick = { brief = LocalPromptParser.analyze(request); showPrompt = true }, enabled = request.isNotBlank(), modifier = Modifier.weight(1f)) { Text("Собрать промпт") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Switch(checked = voiceGuide, onCheckedChange = { voiceGuide = it })
+                            Spacer(Modifier.width(8.dp))
+                            Text("Голосовой инструктор")
+                        }
+                        if (showPrompt) {
+                            Text("Промпт для внешней нейросети", style = MaterialTheme.typography.titleMedium)
+                            Text(brief.toPrompt(), style = MaterialTheme.typography.bodySmall)
+                            OutlinedButton(onClick = { clipboard.setText(AnnotatedString(brief.toPrompt())); notice = "Промпт скопирован" }, modifier = Modifier.fillMaxWidth()) { Text("Скопировать промпт") }
+                        }
+                    }
+                }
+            }
+
+            if (active != null) {
+                item {
+                    Text("Референсы внешности", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    Text("Отметьте нужные кадры и снимайте их прямо в приложении. Все предупреждения качества рекомендательные.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                items(ReferencePlan.standard, key = { it.id }) { shot ->
+                    val saved = active.shots.firstOrNull { it.referenceId == shot.id } ?: SessionShot(shot.id)
+                    Card(shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(shot.title, fontWeight = FontWeight.SemiBold)
+                                    Text(shot.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Checkbox(checked = saved.accepted, onCheckedChange = { checked -> saveShot(active, saved.copy(accepted = checked)) })
+                            }
+                            if (!saved.photoPath.isNullOrBlank() && File(saved.photoPath).exists()) {
+                                AsyncImage(model = File(saved.photoPath), contentDescription = shot.title, modifier = Modifier.fillMaxWidth().height(170.dp))
+                                Text(saved.qualitySummary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                            }
+                            Button(onClick = { cameraReference = shot.id }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (saved.photoPath.isNullOrBlank()) "Сделать фото" else "Переснять / заменить")
+                            }
+                        }
+                    }
+                }
+                item {
+                    Text("Готово: \${active.completedCount} из \${active.shots.size}", fontWeight = FontWeight.SemiBold)
+                    Button(onClick = {
+                        exportSession = active
+                        exportLauncher.launch("\${active.name.replace(Regex("[^А-Яа-яA-Za-z0-9_-]"), "_")}.zip")
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Экспортировать ZIP") }
+                    Text("В архив войдут фотографии, MASTER_PROMPT.txt, PHOTO_MANIFEST.txt и инструкция.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (notice.isNotBlank()) item { Text(notice, color = MaterialTheme.colorScheme.tertiary) }
+        }
     }
 }
