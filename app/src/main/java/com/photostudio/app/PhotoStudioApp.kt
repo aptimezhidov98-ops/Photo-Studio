@@ -138,7 +138,10 @@ fun PhotoStudioApp() {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Опишите желаемую фотосессию", style = MaterialTheme.typography.titleLarge)
                         OutlinedTextField(
-                            value = request, onValueChange = { value ->\n                                request = value\n                                active?.let { repository.save(it.copy(briefText = value)); refresh(it.id) }\n                            }, modifier = Modifier.fillMaxWidth(),
+                            value = request, onValueChange = { value ->
+                                request = value
+                                active?.let { repository.save(it.copy(briefText = value)); refresh(it.id) }
+                            }, modifier = Modifier.fillMaxWidth(),
                             minLines = 3, placeholder = { Text("Например: деловые фотографии врача в костюме и белом халате, часть серьёзные, часть с улыбкой…") }
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
