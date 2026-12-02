@@ -19,17 +19,21 @@ class PhotoQualityAnalyzerTest {
     }
 
     @Test fun downsampledBitmapSamplingUsesDecodedBitmapDimensions() {
-        // A 4000x3000 source decoded at inSampleSize=4 is only 1000x750.
-        // Every coordinate used for getPixel must stay inside the decoded bitmap.
+        // A 4000x3000 source decoded at inSampleSize=4 becomes 1000x750.
+        // Exercise the same pure coordinate helpers used by analyze(), without
+        // depending on Android's Bitmap implementation in local JVM tests.
         val bitmapWidth = 1000
         val bitmapHeight = 750
-        val step = maxOf(1, maxOf(bitmapWidth, bitmapHeight) / 180)
-        val xs = (0 until bitmapWidth step step).toList()
-        val ys = (0 until bitmapHeight step step).toList()
+        val step = PhotoQualityAnalyzer.samplingStep(bitmapWidth, bitmapHeight)
+        val xs = PhotoQualityAnalyzer.sampleCoordinates(bitmapWidth, step)
+        val ys = PhotoQualityAnalyzer.sampleCoordinates(bitmapHeight, step)
 
+        assertTrue(xs.isNotEmpty())
+        assertTrue(ys.isNotEmpty())
         assertTrue(xs.all { it in 0 until bitmapWidth })
         assertTrue(ys.all { it in 0 until bitmapHeight })
         assertTrue(xs.size <= 180)
         assertTrue(ys.size <= 180)
+        assertEquals(6, step)
     }
 }
