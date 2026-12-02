@@ -57,7 +57,11 @@ fun PhotoStudioApp() {
 
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!spoken.isNullOrBlank()) request = listOf(request, spoken).filter { it.isNotBlank() }.joinToString(" ")
+        if (!spoken.isNullOrBlank()) {
+            val updated = listOf(request, spoken).filter { it.isNotBlank() }.joinToString(" ")
+            request = updated
+            active?.let { repository.save(it.copy(briefText = updated)); refresh(it.id) }
+        }
     }
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val referenceId = pendingGalleryReference
