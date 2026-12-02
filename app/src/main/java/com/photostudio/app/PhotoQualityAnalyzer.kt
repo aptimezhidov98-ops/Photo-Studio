@@ -1,0 +1,44 @@
+package com.photostudio.app
+
+import android.graphics.Bitmap
+import kotlin.math.max
+
+data class PhotoQualityReport(val width: Int, val height: Int, val brightness: Double, val clippedPercent: Double, val sharpness: Double, val warnings: List<String>) {
+    val summary: String get() = if (warnings.isEmpty()) "Технических предупреждений нет" else warnings.joinToString("; ")
+}
+
+object PhotoQualityAnalyzer {
+    fun analyze(bitmap: Bitmap): PhotoQualityReport {
+        val width = bitmap.width; val height = bitmap.height
+        val step = max(1, max(width, height) / 180)
+        val gray = ArrayList<Int>(); var sum = 0.0; var clipped = 0; var columns = 0
+        for (y in 0 until height step step) {
+            var row = 0
+            for (x in 0 until width step step) {
+                val c = bitmap.getPixel(x, y)
+                val v = (0.299 * ((c shr 16) and 255) + 0.587 * ((c shr 8) and 255) + 0.114 * (c and 255)).toInt()
+                gray.add(v); sum += v; if (v < 8 || v > 247) clipped++; row++
+            }
+            if (columns == 0) columns = row
+        }
+        val count = gray.size; val brightness = if (count == 0) 0.0 else sum / count
+        val clippedPercent = if (count == 0) 0.0 else clipped * 100.0 / count
+        val rows = if (columns == 0) 0 else count / columns
+        var lapSum = 0.0; var lapSquared = 0.0; var lapCount = 0
+        if (columns > 2 && rows > 2) for (y in 1 until rows - 1) for (x in 1 until columns - 1) {
+            val i = y * columns + x
+            val v = 4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - columns] - gray[i + columns]
+            lapSum += v; lapSquared += v * v; lapCount++
+        }
+        val mean = if (lapCount == 0) 0.0 else lapSum / lapCount
+        val sharpness = if (lapCount == 0) 0.0 else max(0.0, lapSquared / lapCount - mean * mean)
+        val warnings = buildList {
+            if (width < 900 || height < 900) add("Невысокое разрешение")
+            if (brightness < 55) add("Возможна недодержка или недостаток света")
+            if (brightness > 205) add("Возможен слишком яркий кадр")
+            if (clippedPercent > 18) add("Много пересвеченных или слишком тёмных участков")
+            if (sharpness < 35) add("Возможна недостаточная резкость")
+        }
+        return PhotoQualityReport(width, height, brightness, clippedPercent, sharpness, warnings)
+    }
+}
