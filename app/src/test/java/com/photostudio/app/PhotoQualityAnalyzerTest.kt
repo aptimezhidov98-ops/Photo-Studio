@@ -1,22 +1,20 @@
 package com.photostudio.app
 
-import android.graphics.Bitmap
-import android.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PhotoQualityAnalyzerTest {
-    @Test fun reportsDimensionsAndDarkImageWarning() {
-        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
-        bitmap.eraseColor(Color.BLACK)
-        val report = PhotoQualityAnalyzer.analyze(bitmap)
-        assertEquals(64, report.width)
+    @Test fun detectsUnderexposureAndLowResolution() {
+        val report = PhotoQualityAnalyzer.analyzeSamples(320, 320, 4, List(16) { 12 })
+        assertEquals(320, report.width)
         assertTrue(report.warnings.any { it.contains("недодержка") })
+        assertTrue(report.warnings.any { it.contains("разрешение") })
     }
-    @Test fun warnsAboutBrightImageWithoutRejectingIt() {
-        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
-        bitmap.eraseColor(Color.WHITE)
-        assertTrue(PhotoQualityAnalyzer.analyze(bitmap).warnings.isNotEmpty())
+
+    @Test fun detectsOverexposureAndAllowsKeepingPhoto() {
+        val report = PhotoQualityAnalyzer.analyzeSamples(1200, 1200, 4, List(16) { 255 })
+        assertTrue(report.warnings.any { it.contains("яркий") })
+        assertTrue(report.warnings.isNotEmpty())
     }
 }
