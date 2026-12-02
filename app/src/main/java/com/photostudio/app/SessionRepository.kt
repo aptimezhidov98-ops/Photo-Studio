@@ -57,6 +57,6 @@ class SessionRepository(context: Context) {
                 val path = item.optString("photoPath")
                 SessionShot(item.getString("referenceId"), path.takeIf { it.isNotBlank() && it != "null" }, item.optBoolean("accepted"),
                     item.optString("qualitySummary"), item.optLong("capturedAt"))
-            } })
+            } }, json.optString("briefText", ""))
     }.getOrNull()
 }
