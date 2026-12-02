@@ -15,13 +15,13 @@ object SessionExporter {
             zip.putText("MASTER_PROMPT.txt", prompt)
             val manifest = buildString {
                 appendLine("PHOTO STUDIO — PHOTO MANIFEST")
-                appendLine("Session: \${session.name}")
-                appendLine("Created: \${session.createdAt}")
+                appendLine("Session: ${session.name}")
+                appendLine("Created: ${session.createdAt}")
                 appendLine()
                 session.shots.forEach { shot ->
                     val file = shot.photoPath?.let(::File)
-                    appendLine("\${shot.referenceId}: \${if (file?.isFile == true) "included" else "not captured"}")
-                    if (shot.qualitySummary.isNotBlank()) appendLine("  Quality: \${shot.qualitySummary}")
+                    appendLine("${shot.referenceId}: ${if (file?.isFile == true) "included" else "not captured"}")
+                    if (shot.qualitySummary.isNotBlank()) appendLine("  Quality: ${shot.qualitySummary}")
                     if (file?.isFile == true) photoCount++
                 }
             }
@@ -30,7 +30,7 @@ object SessionExporter {
             session.shots.forEach { shot ->
                 val file = shot.photoPath?.let(::File)
                 if (file?.isFile == true) {
-                    zip.putNextEntry(ZipEntry("references/\${shot.referenceId}.jpg"))
+                    zip.putNextEntry(ZipEntry("references/${shot.referenceId}.jpg"))
                     file.inputStream().use { it.copyTo(zip) }
                     zip.closeEntry()
                 }
