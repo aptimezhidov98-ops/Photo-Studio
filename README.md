@@ -13,7 +13,7 @@ Offline-first Android app for preparing high-quality photo references and buildi
 - Create, switch between, resume, and delete photo sessions.
 - Describe the desired photo session and build/copy a prompt.
 - Select reference shots and capture them in the app using CameraX.
-- Preview captured photos and retake/replace them.
+- Preview captured photos, retake/replace them, delete individual images, or import existing photos from the gallery.
 - Persist session progress and photo paths locally.
 - Run local technical checks for image resolution, brightness, clipping, and approximate sharpness.
 - Export selected references with the prompt, manifest, and guide into a ZIP using Android's document picker.
