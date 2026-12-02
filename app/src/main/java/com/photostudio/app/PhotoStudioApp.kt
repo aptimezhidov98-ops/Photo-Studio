@@ -57,7 +57,7 @@ fun PhotoStudioApp() {
         if (uri != null && target != null) {
             runCatching { SessionExporter.export(context, uri, target, brief.toPrompt()) }
                 .onSuccess { notice = "Архив сохранён. Фотографий: $it" }
-                .onFailure { notice = "Не удалось создать архив: \${it.localizedMessage}" }
+                .onFailure { notice = "Не удалось создать архив: ${it.localizedMessage}" }
         }
         exportSession = null
     }
@@ -115,8 +115,8 @@ fun PhotoStudioApp() {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                                 TextButton(onClick = { activeId = session.id }, modifier = Modifier.weight(1f)) {
                                     Column(Modifier.fillMaxWidth()) {
-                                        Text(if (session.id == activeId) "● \${session.name}" else session.name, fontWeight = FontWeight.SemiBold)
-                                        Text("Снимков: \${session.completedCount} / \${session.shots.size}", style = MaterialTheme.typography.bodySmall)
+                                        Text(if (session.id == activeId) "● ${session.name}" else session.name, fontWeight = FontWeight.SemiBold)
+                                        Text("Снимков: ${session.completedCount} / ${session.shots.size}", style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                                 TextButton(onClick = { repository.delete(session.id); refresh(if (activeId == session.id) null else activeId) }) { Text("Удалить") }
@@ -187,10 +187,10 @@ fun PhotoStudioApp() {
                     }
                 }
                 item {
-                    Text("Готово: \${active.completedCount} из \${active.shots.size}", fontWeight = FontWeight.SemiBold)
+                    Text("Готово: ${active.completedCount} из ${active.shots.size}", fontWeight = FontWeight.SemiBold)
                     Button(onClick = {
                         exportSession = active
-                        exportLauncher.launch("\${active.name.replace(Regex("[^А-Яа-яA-Za-z0-9_-]"), "_")}.zip")
+                        exportLauncher.launch("${active.name.replace(Regex("[^А-Яа-яA-Za-z0-9_-]"), "_")}.zip")
                     }, modifier = Modifier.fillMaxWidth()) { Text("Экспортировать ZIP") }
                     Text("В архив войдут фотографии, MASTER_PROMPT.txt, PHOTO_MANIFEST.txt и инструкция.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
