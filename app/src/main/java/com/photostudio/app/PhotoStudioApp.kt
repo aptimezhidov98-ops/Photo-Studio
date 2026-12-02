@@ -30,6 +30,7 @@ fun PhotoStudioApp() {
     var sessions by remember { mutableStateOf(repository.all()) }
     var activeId by remember { mutableStateOf(sessions.firstOrNull()?.id) }
     var cameraReference by remember { mutableStateOf<String?>(null) }
+    var pendingGalleryReference by remember { mutableStateOf<String?>(null) }
     var request by remember { mutableStateOf("") }
     var brief by remember { mutableStateOf(PromptBrief()) }
     var showPrompt by remember { mutableStateOf(false) }
@@ -58,6 +59,26 @@ fun PhotoStudioApp() {
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) request = listOf(request, spoken).filter { it.isNotBlank() }.joinToString(" ")
     }
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val referenceId = pendingGalleryReference
+        val target = active
+        if (uri != null && referenceId != null && target != null) {
+            runCatching {
+                val destination = repository.photoFile(target.id, referenceId)
+                context.contentResolver.openInputStream(uri)?.use { input -> destination.outputStream().use { output -> input.copyTo(output) } }
+                    ?: error("Не удалось прочитать выбранное фото")
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(destination.absolutePath, bounds)
+                val bitmap = BitmapFactory.Options().run { inSampleSize = 4; BitmapFactory.decodeFile(destination.absolutePath, this) }
+                val report = bitmap?.let { PhotoQualityAnalyzer.analyze(it, bounds.outWidth, bounds.outHeight) }
+                saveShot(target, SessionShot(referenceId, destination.absolutePath, true, report?.summary ?: "Фото сохранено", System.currentTimeMillis()))
+                bitmap?.recycle()
+                notice = report?.summary ?: "Фото импортировано"
+            }.onFailure { notice = "Не удалось импортировать фото: ${it.localizedMessage}" }
+        }
+        pendingGalleryReference = null
+    }
+
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         val target = exportSession
         if (uri != null && target != null) {
