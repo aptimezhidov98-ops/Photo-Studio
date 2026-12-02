@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun PhotoStudioApp() {
     var request by remember { mutableStateOf("") }
     var brief by remember { mutableStateOf(PromptBrief()) }
