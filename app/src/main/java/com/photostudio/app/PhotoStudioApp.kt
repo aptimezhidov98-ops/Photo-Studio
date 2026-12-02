@@ -86,8 +86,10 @@ fun PhotoStudioApp() {
             title = shot?.title ?: "Съёмка референса",
             onCancel = { cameraReference = null },
             onCaptured = { file ->
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, bounds)
                 val bitmap = BitmapFactory.Options().run { inSampleSize = 4; BitmapFactory.decodeFile(file.absolutePath, this) }
-                val report = bitmap?.let(PhotoQualityAnalyzer::analyze)
+                val report = bitmap?.let { PhotoQualityAnalyzer.analyze(it, bounds.outWidth, bounds.outHeight) }
                 saveShot(active, SessionShot(cameraReference!!, file.absolutePath, true, report?.summary ?: "Не удалось проверить изображение", System.currentTimeMillis()))
                 bitmap?.recycle()
                 notice = report?.summary ?: "Фото сохранено; проверка качества недоступна"
