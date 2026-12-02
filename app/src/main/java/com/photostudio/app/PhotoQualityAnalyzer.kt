@@ -8,9 +8,9 @@ data class PhotoQualityReport(val width: Int, val height: Int, val brightness: D
 }
 
 object PhotoQualityAnalyzer {
-    fun analyze(bitmap: Bitmap): PhotoQualityReport {
-        val width = bitmap.width
-        val height = bitmap.height
+    fun analyze(bitmap: Bitmap, sourceWidth: Int = bitmap.width, sourceHeight: Int = bitmap.height): PhotoQualityReport {
+        val width = sourceWidth
+        val height = sourceHeight
         val step = max(1, max(width, height) / 180)
         val gray = ArrayList<Int>()
         var columns = 0
