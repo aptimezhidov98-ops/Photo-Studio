@@ -59,7 +59,12 @@ fun PhotoStudioApp() {
         refresh(session.id)
     }
 
-    val speechIntent = remember { Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {\n        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)\n        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")\n        putExtra(RecognizerIntent.EXTRA_PROMPT, "Опишите желаемую фотосессию")\n    } }\n    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    val speechIntent = remember { Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+        putExtra(RecognizerIntent.EXTRA_PROMPT, "Опишите желаемую фотосессию")
+    } }
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (!spoken.isNullOrBlank()) {
             val updated = listOf(request, spoken).filter { it.isNotBlank() }.joinToString(" ")
@@ -67,7 +72,11 @@ fun PhotoStudioApp() {
             active?.let { repository.save(it.copy(briefText = updated)); refresh(it.id) }
         }
     }
-    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->\n        if (granted) runCatching { speechLauncher.launch(speechIntent) }.onFailure { notice = "Голосовой ввод недоступен на этом устройстве" }\n        else notice = "Для голосового ввода требуется разрешение на микрофон"\n    }\n    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) runCatching { speechLauncher.launch(speechIntent) }.onFailure { notice = "Голосовой ввод недоступен на этом устройстве" }
+        else notice = "Для голосового ввода требуется разрешение на микрофон"
+    }
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val referenceId = pendingGalleryReference
         val target = active
         if (uri != null && referenceId != null && target != null) {
