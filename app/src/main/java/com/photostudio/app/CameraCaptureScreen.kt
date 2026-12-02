@@ -37,13 +37,14 @@ fun CameraCaptureScreen(
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     var error by remember { mutableStateOf("") }
     var capturing by remember { mutableStateOf(false) }
+    var useFrontCamera by remember { mutableStateOf(true) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     val executor: ExecutorService = remember { Executors.newSingleThreadExecutor() }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     val previewView = remember { PreviewView(context).apply { layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT); scaleType = PreviewView.ScaleType.FILL_CENTER } }
 
     LaunchedEffect(Unit) { if (!granted) permissionLauncher.launch(Manifest.permission.CAMERA) }
-    DisposableEffect(lifecycleOwner, granted) {
+    DisposableEffect(lifecycleOwner, granted, useFrontCamera) {
         if (granted) {
             val future = ProcessCameraProvider.getInstance(context)
             future.addListener({
@@ -52,7 +53,7 @@ fun CameraCaptureScreen(
                     val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
                     val capture = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
                     provider.unbindAll()
-                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture)
+                    provider.bindToLifecycle(lifecycleOwner, if (useFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, preview, capture)
                     imageCapture = capture
                 }.onFailure { error = it.localizedMessage ?: "Не удалось запустить камеру" }
             }, ContextCompat.getMainExecutor(context))
@@ -66,6 +67,9 @@ fun CameraCaptureScreen(
             Text(title, style = MaterialTheme.typography.titleMedium)
         }
         if (granted) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { useFrontCamera = !useFrontCamera }) { Text(if (useFrontCamera) "Переключить на основную камеру" else "Переключить на фронтальную камеру") }
+            }
             AndroidView(factory = { previewView }, modifier = Modifier.weight(1f).fillMaxWidth())
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             Button(
